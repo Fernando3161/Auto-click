@@ -5,14 +5,16 @@ namespace AutoClick.Windows;
 
 internal sealed class MainForm : Form
 {
+    private static readonly Size InitialClientSize = new(500, 300);
+    private static readonly Size MinimumClientSize = new(460, 300);
+
     public MainForm()
     {
         Text = "AutoClicker";
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(380, 295);
-        MinimumSize = new Size(360, 330);
+        ClientSize = InitialClientSize;
 
         var defaults = ClickSettings.Default;
         var layout = new TableLayoutPanel
@@ -71,6 +73,33 @@ internal sealed class MainForm : Form
             Margin = new Padding(3, 4, 3, 4)
         }, 8);
         Controls.Add(layout);
+    }
+
+    // Establish the minimum after WinForms has selected the monitor and scaled the form.
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ApplyMinimumSize();
+        ClientSize = ScaleForCurrentDpi(InitialClientSize);
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        if (IsHandleCreated && !IsDisposed)
+            BeginInvoke((Action)ApplyMinimumSize);
+    }
+
+    private Size ScaleForCurrentDpi(Size logicalSize) => new(
+        (int)Math.Ceiling(logicalSize.Width * DeviceDpi / 96.0),
+        (int)Math.Ceiling(logicalSize.Height * DeviceDpi / 96.0));
+
+    private void ApplyMinimumSize()
+    {
+        if (IsDisposed || !IsHandleCreated)
+            return;
+        MinimumSize = SizeFromClientSize(ScaleForCurrentDpi(MinimumClientSize));
+        Size = new Size(Math.Max(Width, MinimumSize.Width), Math.Max(Height, MinimumSize.Height));
     }
 
     private static void AddField(TableLayoutPanel panel, int row, string label, decimal value)
