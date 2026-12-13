@@ -21,7 +21,7 @@ Core has no dependency on Windows Forms or user32. Windows host depends on Core 
 ## Runtime state
 
 Stopped -> Starting -> Running -> Stopping -> Stopped.
-Startup defaults to Stopped on every process launch. Errors return to Stopped with a visible status. A single serialized controller governs both hotkey and button; do not launch multiple tasks. During activation validate settings, capture coordinates, snapshot settings, dispatch first click and begin delay loop. During stopping cancel pending delay, synchronize against dispatch and acknowledge only when no future click can occur. Stop and exit are idempotent.
+Startup defaults to Stopped on every process launch. Errors return to Stopped with a visible status. A single serialized controller governs hotkey toggling and Stop controls; do not launch multiple tasks. During activation validate settings, capture coordinates, snapshot settings, dispatch first click and begin delay loop. During stopping cancel pending delay, synchronize against dispatch and acknowledge only when no future click can occur. Stop and exit are idempotent.
 
 ## Scheduling
 
@@ -36,7 +36,7 @@ Represent user input as invariant decimal seconds; convert to a time span with d
 
 ## GUI and lifecycle
 
-WinForms window with simple original layout, system tray icon and context menu. All UI updates marshalled to UI thread. Hide window on close/minimize; explicit tray Exit shuts down. Notify user of hotkey registration failure so they can recover. Single instance by a named per-session mutex; second launch must not start another worker. No network calls.
+WinForms window with simple original layout, system tray icon and context menu. Activate only with the global hotkey; GUI and tray expose Stop while active, so mouse activation cannot inadvertently target the app's own controls. All UI updates marshalled to UI thread. Hide window on close/minimize; explicit tray Exit shuts down. Notify user of hotkey registration failure so they can recover. Single instance by a named per-session mutex; second launch must not start another worker. No network calls.
 
 ## Configuration and startup
 
