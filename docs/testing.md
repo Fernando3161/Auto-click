@@ -24,7 +24,7 @@ Commands are targets, not executed as part of documentation. CI must run on a pi
 | R05 | Fake cursor changes after start; target remains original; new activation captures again; first sink call before any wait | Use dedicated click counter at target A, move pointer to B, verify clicks only at A, stop/restart at B. |
 | R06 | Fake random samples 0, 0.5, just below 1 produce expected bounds; R=0 exact; fresh RNG call each interval; seeded distribution sanity check | Record timestamps for a 10.5 + 0–5 run; use a shorter interval test for repeatability. Inspect delay range and scheduler jitter; document any overshoot. |
 | R07 | Cancellation during a long wait; repeated toggles; in-flight click synchronization; sink failure; no clicks after stop acknowledgement; no catch-up | Press stop while waiting, verify no new click; repeat start/stop quickly; stop while GUI hidden. |
-| R08 | State transitions and disposal | Close/minimize to tray; reopen; tray start/stop; exit while active; confirm no remaining worker/process or registered hotkey. |
+| R08 | State transitions and disposal | Close/minimize to tray; reopen; tray Stop; exit while active; confirm no remaining worker/process or registered hotkey. |
 | R09 | Atomic config save, missing/corrupt/unknown version, invalid data, valid reload | Change values, exit/relaunch; see persisted values but stopped state and no locked target. |
 | R10 | Fake registration quoting, enable/disable, access failure, stale path | Enable, sign out/in, verify one stopped tray instance; disable and verify no launch next sign-in; relocate and re-enable if needed. |
 | R11 | Simulated duplicate instance policy | Launch twice (including during active run); no duplicate worker/process remains. |
