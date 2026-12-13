@@ -1,0 +1,2 @@
+# Auto-click
+An autoclicker
