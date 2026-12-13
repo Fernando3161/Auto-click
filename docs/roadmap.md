@@ -21,4 +21,4 @@ Use sequential testable phases, one issue and one linked PR per phase, following
 
 ## Current progress
 
-Phase 00: documentation under review. Phases 01–05: planned, not implemented. No executable or runtime test result exists yet.
+Phase 00: accepted and merged in PR #2. Phase 01: foundation preview under development/review (issue #3); Windows CI and manual smoke evidence must be recorded before acceptance. Phases 02–05: planned.
