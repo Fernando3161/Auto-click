@@ -12,15 +12,15 @@ internal sealed class HotkeyRegistration(IHotkeyNative native) : IDisposable
     internal const int MainId = 0x4101;
     internal const int NumpadId = 0x4102;
     internal const uint Modifiers = 0x0002 | 0x4000; // CTRL | NOREPEAT
-    internal const uint Minus = 0xBD;
-    internal const uint Subtract = 0x6D;
+    internal const uint Period = 0xBE;
+    internal const uint DecimalKey = 0x6E;
 
     private nint handle;
     public bool MainRegistered { get; private set; }
     public bool NumpadRegistered { get; private set; }
     public string Status => !MainRegistered
-        ? "Ctrl+- unavailable. Close conflicting apps and restart."
-        : NumpadRegistered ? "Ctrl + -  /  Ctrl + Num -" : "Ctrl + -  (numpad unavailable)";
+        ? "Ctrl+. unavailable. Close conflicting apps and restart."
+        : NumpadRegistered ? "Ctrl + .  /  Ctrl + Num decimal" : "Ctrl + .  (numpad unavailable)";
 
     public void Register(nint window)
     {
@@ -28,9 +28,9 @@ internal sealed class HotkeyRegistration(IHotkeyNative native) : IDisposable
         if (window == 0)
             return;
         handle = window;
-        MainRegistered = native.Register(window, MainId, Modifiers, Minus);
+        MainRegistered = native.Register(window, MainId, Modifiers, Period);
         if (MainRegistered)
-            NumpadRegistered = native.Register(window, NumpadId, Modifiers, Subtract);
+            NumpadRegistered = native.Register(window, NumpadId, Modifiers, DecimalKey);
     }
 
     public bool Accepts(int id) => MainRegistered &&
