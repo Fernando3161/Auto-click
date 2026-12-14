@@ -1,6 +1,6 @@
 # Product description — AutoClicker v1.0
 
-Status: baseline approved by owner on 2026-12-13 (PR #2).
+Status: baseline approved by owner on 2026-12-13 (PR #2). Shortcut revised to Ctrl + period on 2026-12-14 (owner feedback, PR #8); all other behavior unchanged.
 
 ## Objective
 
@@ -11,9 +11,9 @@ A minimal portable Windows 11 utility for repeating single left-clicks at one fi
 1. Launch AutoClicker.exe; the app is stopped.
 2. Set a base interval B in seconds (e.g. 10.5) and a random delay R in seconds (e.g. 5).
 3. Place the pointer at the desired screen location.
-4. Press the global Ctrl + minus shortcut while any ordinary desktop window has focus. Capture physical screen coordinates and click immediately.
+4. Press the global Ctrl + period shortcut while any ordinary desktop window has focus. Capture physical screen coordinates and click immediately.
 5. Repeat single left-clicks at the captured location. Moving the pointer does not change that target.
-6. Press Ctrl + minus again to stop promptly. A later activation captures a new target and clicks immediately.
+6. Press Ctrl + period again to stop promptly. A later activation captures a new target and clicks immediately.
 7. Optionally select Start with Windows; a subsequent login starts the app quietly in the tray, never clicking automatically.
 
 ## Requirements and acceptance identifiers
@@ -23,7 +23,7 @@ A minimal portable Windows 11 utility for repeating single left-clicks at one fi
 | R01 | Portable Windows 11 x64 single EXE; no installer, external runtime or admin rights for ordinary use. |
 | R02 | Minimal GUI: base seconds, random seconds, current interval range, Start with Windows, Running/Stopped, locked X/Y when running, Stop button (enabled only while active). |
 | R03 | Decimal periods accepted independently of Windows locale. Invalid, empty, negative, nonfinite and out-of-range inputs block activation and display an explanation. Proposed guardrails: B >= 0.1 s, R >= 0, B + R <= 86400 s; defaults B = 10, R = 0. |
-| R04 | Global Ctrl + minus toggles start/stop. Main keyboard minus is mandatory; numpad subtract is supported if registration succeeds. Holding a key does not repeatedly toggle. |
+| R04 | Global Ctrl + period toggles start/stop. Main keyboard period is mandatory; numpad decimal is supported if registration succeeds. Holding a key does not repeatedly toggle. |
 | R05 | Activation captures pointer coordinates once; first click is immediate, not after a delay. Moving pointer afterward does not change the locked target. New activation recaptures. |
 | R06 | Every subsequent delay independently samples T = B + U(0,R). For B = 10.5 and R = 5: 10.5–15.5 s; expected delay 13 s. R = 0 yields B exactly. |
 | R07 | Stop cancels waiting and prevents any new click after stop is acknowledged; an already-dispatched click cannot be undone. Only one active worker. |
@@ -43,7 +43,7 @@ A minimal portable Windows 11 utility for repeating single left-clicks at one fi
  Interval range:      10.5 – 15.5 s
  Locked target:       — 
  [ ] Start with Windows
- Global hotkey:       Ctrl + -
+ Global hotkey:       Ctrl + .
  [                     Stop                  ]
 ```
 
