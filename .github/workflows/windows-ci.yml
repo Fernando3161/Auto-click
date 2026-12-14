@@ -37,10 +37,10 @@ jobs:
           path: TestResults/
           if-no-files-found: warn
       - name: Publish preview folder (not final release)
-        run: dotnet publish src/AutoClick.Windows/AutoClick.Windows.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o artifacts/phase01
+        run: dotnet publish src/AutoClick.Windows/AutoClick.Windows.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o artifacts/preview
       - name: Upload preview
         uses: actions/upload-artifact@v4
         with:
-          name: autoclicker-phase01-win-x64
-          path: artifacts/phase01/
+          name: autoclicker-phase02-win-x64
+          path: artifacts/preview/
           if-no-files-found: error
