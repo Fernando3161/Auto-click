@@ -163,7 +163,7 @@ internal sealed class MainForm : Form
     }
 
     private void OnDisplayChange(object? sender, EventArgs e) =>
-        InvalidateRun("Display changed. Press Ctrl+- to capture a new target.");
+        InvalidateRun("Display changed. Press Ctrl+. to capture a new target.");
 
     private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
     {
@@ -237,7 +237,7 @@ internal sealed class MainForm : Form
                 : $"{Format(settings.BaseSeconds)}–{Format(settings.MaximumSeconds)} s"
             : "Invalid";
         notice.Text = !hotkeys.MainRegistered ? systemNotice ?? hotkeys.Status
-            : !valid ? error : snapshot.Error ?? systemNotice ?? $"Clicks: {snapshot.ClickCount}  |  Ctrl+- toggles";
+            : !valid ? error : snapshot.Error ?? systemNotice ?? $"Clicks: {snapshot.ClickCount}  |  Ctrl+. toggles";
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
