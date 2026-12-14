@@ -2,7 +2,7 @@
 
 A minimal portable Windows 11 autoclicker with a locked screen position, immediate first click, randomized positive delay and a global Ctrl + minus shortcut.
 
-**Status:** Phase 02 — validated interval and simulation preview. Physical clicking, global hotkeys, startup and persistence are not implemented yet.
+**Status:** Phase 03 — Windows input preview. Real left-clicks and the global shortcut are implemented; tray, startup, single instance and persistence are not implemented yet.
 
 ## Build and test
 
@@ -15,7 +15,7 @@ dotnet test -c Release --no-build
 dotnet run --project src/AutoClick.Windows
 ```
 
-The preview starts stopped. Set decimal intervals (e.g. 10.5 and 5), view the range, and use the temporary Simulate button to exercise the engine at a synthetic point. The counter increments immediately then after independently randomized delays; Stop cancels it. It sends no mouse input and registers no hotkey. The [Windows CI workflow](.github/workflows/windows-ci.yml) builds, runs tests and uploads a self-contained x64 preview folder (download and unzip the artifact before running AutoClicker.exe). This is not the final single-file executable. See the [Phase 02 simulation smoke test](tests/manual/phase-02.md).
+The preview starts stopped. Set decimal intervals (e.g. 10.5 and 5), place the pointer over a harmless target and press Ctrl+- to capture its physical screen position, click immediately and repeat. Press Ctrl+- again or click Stop to stop. The main shortcut is mandatory; numpad subtract is optional if available. The app temporarily moves the pointer to the locked coordinates and restores its previous location best effort. The first click may carry the Ctrl modifier while the shortcut is held. Do not test on destructive or sensitive targets. The [Windows CI workflow](.github/workflows/windows-ci.yml) builds, runs tests and uploads a self-contained x64 preview folder (download and unzip the artifact before running AutoClicker.exe). This is not the final single-file executable. See the [Phase 03 Windows smoke test](tests/manual/phase-03.md) and the bundled click-test.html.
 
 ## Documentation
 
