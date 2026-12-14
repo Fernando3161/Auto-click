@@ -40,7 +40,7 @@ WinForms window with simple original layout, system tray icon and context menu. 
 
 ## Configuration and startup
 
-Store versioned JSON in a per-user local application data directory (not beside the EXE, so portable copies can run from read-only folders). Persist validated settings only, using atomic replacement. Missing config uses defaults; malformed config falls back safely with notice. No active state/coordinates saved. Autostart uses a named HKCU Run entry with correctly quoted full EXE path and a tray-start argument. Never write HKLM or request admin elevation. Reflect actual registration, not merely a cached preference; disabling removes only this app's own entry. Relocating the executable may require re-enabling startup to update the path; explain in documentation.
+Store versioned JSON in %LOCALAPPDATA%\\AutoClicker\\settings.json (not beside the EXE, so portable copies can run from read-only folders). Persist validated interval settings only, using same-directory temporary file, flush and replacement. Debounce edits and flush valid pending settings on hide/exit. Missing config uses defaults; malformed config falls back safely with notice. No active state/coordinates saved. Autostart uses HKCU Run value Fernando3161.AutoClicker with correctly quoted full EXE path and --tray argument. Only explicit checkbox interaction writes or removes the key; login starts stopped without a visible window. Never write HKLM or request admin elevation. Reflect actual Run registration, not merely a cached preference (Windows Startup Apps policy can separately disable its execution); disabling removes only this app's own entry. Relocating the executable may require re-enabling startup to update the path; explain in documentation.
 
 ## Build and release
 
