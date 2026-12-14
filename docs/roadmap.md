@@ -21,4 +21,4 @@ Use sequential testable phases, one issue and one linked PR per phase, following
 
 ## Current progress
 
-Phase 00: accepted and merged in PR #2. Phase 01: foundation preview under development/review (issue #3); Windows CI and manual smoke evidence must be recorded before acceptance. Phases 02–05: planned.
+Phase 00: accepted and merged in PR #2. Phase 01: accepted by owner and merged in PR #4 (owner confirmed revised GUI). Phase 02: click engine and simulation preview under review (issue #5). Phases 03–05: planned.
