@@ -36,7 +36,7 @@ Commands are targets, not executed as part of documentation. CI must run on a pi
 2. Start with base 1 s, jitter 0.5 s, and keep hands ready for Ctrl+- to stop. Confirm the test window is in front before activation.
 3. Activate at A, verify the first click without the interval delay, then move the mouse to B. Confirm subsequent clicks land at A. Stop while waiting, wait at least the maximum interval plus margin, and confirm no additional clicks.
 4. Reactivate at B, check new lock; repeat with jitter 0 and with B=10.5, R=5. Check behavior on a second monitor and during failure cases.
-5. Exit from the tray and confirm the process is gone. If anything behaves unexpectedly, stop immediately; use Task Manager to terminate only if needed.
+5. In Phase 03 close the window (tray exit is available from Phase 04); confirm the process is gone. If anything behaves unexpectedly, stop immediately; use Task Manager to terminate only if needed.
 
 For timing evidence report sample count, requested range, observed min/max/mean, Windows/CPU context and timestamp source. Proposed ordinary idle-machine smoke targets: first click within 250 ms of recognized hotkey; stop acknowledgement within 250 ms during a wait; typical measured intervals within nominal bounds plus 250 ms scheduling allowance. These are diagnostic targets, not hard real-time guarantees. Investigate missed/extra clicks and systematic early intervals; never hide OS jitter by altering the configured interval.
 
