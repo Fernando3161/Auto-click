@@ -22,11 +22,10 @@ public sealed class ControllerTests
         cursor.Point = new(100, 200);
         wait.Release();
         var next = await delay.NextAsync();
-        Assert.Equal(2, sink.Points.Count);
-        Assert.All(sink.Points, p => Assert.Equal(new ScreenPoint(-50, 10), p));
+        Assert.Equal(new[] { new ScreenPoint(-50, 10), new ScreenPoint(-50, 10) }, sink.Points.ToArray());
         await controller.StopAsync();
         next.Release();
-        Assert.Equal(2, sink.Points.Count);
+        Assert.Equal(2L, controller.Snapshot.ClickCount);
         Assert.Null(controller.Snapshot.Target);
         Assert.True(controller.Start(ClickSettings.Default));
         Assert.Equal(new ScreenPoint(100, 200), sink.Points.Last());
@@ -71,7 +70,7 @@ public sealed class ControllerTests
             await controller.ToggleAsync(ClickSettings.Default);
             Assert.Equal(ClickState.Stopped, controller.Snapshot.State);
         }
-        Assert.Equal(15, sink.Points.Count);
+        Assert.Equal(Enumerable.Repeat(new ScreenPoint(0, 0), 15), sink.Points.ToArray());
     }
 
     [Fact]
@@ -100,6 +99,34 @@ public sealed class ControllerTests
         Assert.Equal(ClickState.Stopped, controller.Snapshot.State);
         Assert.Equal("simulated click failure", controller.Snapshot.Error);
         Assert.Single(sink.Points);
+    }
+
+    [Fact]
+    public async Task StopWaitsForInFlightDispatchAndThenPreventsMoreClicks()
+    {
+        var sink = new BlockingSink();
+        var delay = new ManualDelay();
+        await using var controller = new ClickController(new FakeCursor(), sink, new IntervalPolicy(new HalfRandom()), delay);
+        Assert.True(controller.Start(ClickSettings.Default));
+        var waiting = await delay.NextAsync();
+        waiting.Release();
+        try
+        {
+            await sink.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var stopStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stopTask = Task.Run(async () =>
+            {
+                stopStarted.TrySetResult();
+                await controller.StopAsync();
+            });
+            await stopStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(stopTask.IsCompleted);
+            sink.Release.TrySetResult();
+            await stopTask.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(ClickState.Stopped, controller.Snapshot.State);
+            Assert.Equal(2L, controller.Snapshot.ClickCount);
+        }
+        finally { sink.Release.TrySetResult(); }
     }
 
     [Fact]
@@ -140,6 +167,20 @@ public sealed class ControllerTests
                 throw new InvalidOperationException("simulated click failure");
             }
             Points.Enqueue(target);
+        }
+    }
+
+    private sealed class BlockingSink : IClickSink
+    {
+        private int calls;
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Click(ScreenPoint target)
+        {
+            if (++calls != 2)
+                return;
+            Entered.TrySetResult();
+            Release.Task.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
         }
     }
 
