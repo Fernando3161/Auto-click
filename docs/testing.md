@@ -4,20 +4,20 @@
 
 Use deterministic unit tests for pure logic and controller behavior. Use fakes for time, random numbers, cursor position, input sink, persistence and startup access. Do not inject real clicks or change the host registry from unattended CI. Separate automated Windows adapter checks from operator-assisted smoke tests. Treat missing evidence as NOT RUN, not PASS. Avoid flaky wall-clock assertions in unit tests.
 
-## Proposed commands (introduced in Phase 01)
+## Build and test commands
 
 - `dotnet restore`
 - `dotnet build -c Release --no-restore`
 - `dotnet test -c Release --no-build`
-- Phase 05: publish the Windows app project in Release for win-x64, self-contained with single-file settings defined in the project/workflow; record artifact and SHA-256.
+- Phase 05: `pwsh -File scripts/publish-win-x64.ps1` produces and verifies a single self-contained compressed EXE and checksum in a fresh output directory.
 
-Commands are targets, not executed as part of documentation. CI must run on a pinned/recorded supported Windows runner, report test results and produce a phase artifact where applicable.
+Commands are executed by CI; actual evidence is recorded for each PR. CI must run on a pinned/recorded supported Windows runner, report test results and produce a phase artifact where applicable.
 
 ## Requirements matrix
 
 | ID | Automated evidence (A) | Windows/manual evidence (M) |
 |---|---|---|
-| R01 | Publish job outputs a single distributable EXE and checksum | Clean Windows 11 x64 VM, ordinary user, no installed app/runtime prerequisite; launch from folder with spaces and read-only executable folder. |
+| R01 | Publish job verifies exactly one EXE, version, checksum and headless isolated-package launch | Clean Windows 11 x64 VM, ordinary user, no installed app/runtime prerequisite; launch from folder with spaces and read-only executable folder. |
 | R02 | View-model enabled/disabled states, labels/range | Check compact GUI, readable on 100/125/150/200% DPI; status, X/Y, range and explicit stop visible. |
 | R03 | Test 10.5 under en-US and de-DE; reject blank, comma, NaN, infinity, scientific notation, negative, B < 0.1, B+R > 86400; accept boundary and zero R. | Invalid GUI input cannot start; valid settings can. |
 | R04 | Adapter conflict/error and toggle dispatch tests | Ctrl+. from another ordinary window; held key toggles once; main period on German layout; numpad shortcut if registered; conflict reported. |
@@ -39,6 +39,8 @@ Commands are targets, not executed as part of documentation. CI must run on a pi
 5. In Phase 03 close the window (tray exit is available from Phase 04); confirm the process is gone. If anything behaves unexpectedly, stop immediately; use Task Manager to terminate only if needed.
 
 For timing evidence report sample count, requested range, observed min/max/mean, Windows/CPU context and timestamp source. Proposed ordinary idle-machine smoke targets: first click within 250 ms of recognized hotkey; stop acknowledgement within 250 ms during a wait; typical measured intervals within nominal bounds plus 250 ms scheduling allowance. These are diagnostic targets, not hard real-time guarantees. Investigate missed/extra clicks and systematic early intervals; never hide OS jitter by altering the configured interval.
+
+See [Phase 05 final manual checklist](../tests/manual/phase-05.md) for release acceptance.
 
 ## Evidence and definition of done
 
