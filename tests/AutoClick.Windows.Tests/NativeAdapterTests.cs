@@ -126,6 +126,58 @@ public sealed class NativeAdapterTests
         Assert.Equal(Other, native.Position);
     }
 
+    [Theory]
+    [InlineData(false, 0x01, 0x0002u, 0x0004u)]
+    [InlineData(true, 0x02, 0x0008u, 0x0010u)]
+    public void PrimaryClickUsesPhysicalButtonMappedByWindows(bool swapped, int key, uint down, uint up)
+    {
+        var native = new FakeMouse { Position = Target, Swapped = swapped };
+        var input = new WindowsInput(native);
+        input.Click(input.Capture());
+        native.Position = Other;
+        input.Click(Target);
+        var expected = swapped ? PhysicalMouseButton.Right : PhysicalMouseButton.Left;
+        Assert.Equal(new[] { expected, expected }, native.ClickButtons.ToArray());
+        Assert.All(native.CheckedButtons, button => Assert.Equal(expected, button));
+        Assert.Equal(key, NativeMouse.VirtualKey(expected));
+        Assert.Equal((down, up), NativeMouse.ButtonFlags(expected));
+    }
+
+    [Fact]
+    public void SwappedPrimaryPartialInputReleasesSamePhysicalButton()
+    {
+        var native = new FakeMouse { Position = Target, Swapped = true, SendResult = 1 };
+        var input = new WindowsInput(native);
+        input.Capture();
+        Assert.Throws<InvalidOperationException>(() => input.Click(Target));
+        Assert.Equal(PhysicalMouseButton.Right, Assert.Single(native.ClickButtons));
+        Assert.Equal(PhysicalMouseButton.Right, Assert.Single(native.ReleasedButtons));
+    }
+
+    [Fact]
+    public void SwappedPrimaryHeldDoesNotClick()
+    {
+        var native = new FakeMouse { Position = Target, Swapped = true, Held = true };
+        var input = new WindowsInput(native);
+        input.Capture();
+        Assert.Throws<InvalidOperationException>(() => input.Click(Target));
+        Assert.Equal(PhysicalMouseButton.Right, Assert.Single(native.CheckedButtons));
+        Assert.Empty(native.ClickButtons);
+    }
+
+    [Fact]
+    public void MappingChangeStopsUntilNewActivation()
+    {
+        var native = new FakeMouse { Position = Target };
+        var input = new WindowsInput(native);
+        input.Capture();
+        native.Swapped = true;
+        Assert.Throws<InvalidOperationException>(() => input.Click(Target));
+        Assert.Empty(native.Clicks);
+        input.Click(input.Capture());
+        Assert.Equal(PhysicalMouseButton.Right, Assert.Single(native.ClickButtons));
+    }
+
     [Fact]
     public void HotkeyRegistersNoRepeatAndReleasesBoth()
     {
@@ -176,6 +228,10 @@ public sealed class NativeAdapterTests
         public List<ScreenPoint> Clicks { get; } = [];
         public bool FailMove { get; set; }
         public bool Held { get; init; }
+        public bool Swapped { get; set; }
+        public List<PhysicalMouseButton> ClickButtons { get; } = [];
+        public List<PhysicalMouseButton> CheckedButtons { get; } = [];
+        public List<PhysicalMouseButton> ReleasedButtons { get; } = [];
         public bool OwnWindow { get; init; }
         public uint SendResult { get; init; } = 2;
         public int Releases { get; private set; }
@@ -188,15 +244,17 @@ public sealed class NativeAdapterTests
             return true;
         }
         public MonitorArea[] GetMonitors() => Monitors;
-        public bool IsLeftButtonDown() => Held;
+        public bool AreButtonsSwapped() => Swapped;
+        public bool IsButtonDown(PhysicalMouseButton button) { CheckedButtons.Add(button); return Held; }
         public bool IsOwnWindow(ScreenPoint point) => OwnWindow;
-        public uint SendClick()
+        public uint SendClick(PhysicalMouseButton button)
         {
             Clicks.Add(Position);
+            ClickButtons.Add(button);
             if (MoveDuringClick is { } point) Position = point;
             return SendResult;
         }
-        public bool ReleaseLeft() { Releases++; return true; }
+        public bool ReleaseButton(PhysicalMouseButton button) { Releases++; ReleasedButtons.Add(button); return true; }
     }
 
     private sealed class FakeHotkeys : IHotkeyNative
