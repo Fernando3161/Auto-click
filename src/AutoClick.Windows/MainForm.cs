@@ -21,6 +21,7 @@ internal sealed class MainForm : Form
     private bool exitRequested;
     private bool syncingStartup;
     private ClickSettings? lastSaved;
+    private bool settingsDirty;
     private string? settingsNotice;
     private string? startupNotice;
     private int sessionLocked;
@@ -171,6 +172,7 @@ internal sealed class MainForm : Form
 
     private void SettingsEdited()
     {
+        settingsDirty = true;
         settingsTimer.Stop();
         settingsTimer.Start();
         RefreshView();
@@ -179,12 +181,18 @@ internal sealed class MainForm : Form
     private void SavePendingSettings()
     {
         settingsTimer.Stop();
-        if (!ClickSettings.TryParse(baseField.Text, randomField.Text, out var settings, out _) || settings == lastSaved)
+        if (!settingsDirty || !ClickSettings.TryParse(baseField.Text, randomField.Text, out var settings, out _))
             return;
+        if (settings == lastSaved)
+        {
+            settingsDirty = false;
+            return;
+        }
         try
         {
             settingsStore.Save(settings);
             lastSaved = settings;
+            settingsDirty = false;
             settingsNotice = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
@@ -260,7 +268,6 @@ internal sealed class MainForm : Form
                 ClickSettings.TryParse(baseField.Text, randomField.Text, out var settings, out _))
             {
                 systemNotice = null;
-                SavePendingSettings();
                 controller.Start(settings);
                 RefreshView();
             }
