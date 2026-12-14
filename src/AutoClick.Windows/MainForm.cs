@@ -1,5 +1,6 @@
 using System.Globalization;
 using AutoClick.Core;
+using Microsoft.Win32;
 
 namespace AutoClick.Windows;
 
@@ -8,8 +9,15 @@ internal sealed class MainForm : Form
     private static readonly Size InitialClientSize = new(500, 300);
     private static readonly Size MinimumClientSize = new(460, 300);
 
-    private readonly ClickController controller = new(
-        new SyntheticCursor(), new NoOpClickSink(), new IntervalPolicy(new SystemRandomSource()), new SystemClickDelay());
+    private readonly WindowsInput input = new(new NativeMouse());
+    private readonly ClickController controller;
+    private readonly HotkeyRegistration hotkeys = new(new NativeHotkeys());
+    private readonly Label hotkeyStatus = FieldLabel("Unavailable");
+    private string? systemNotice;
+    private bool monitoring;
+    private bool initialized;
+    private bool closing;
+    private int sessionLocked;
     private readonly System.Windows.Forms.Timer refreshTimer = new() { Interval = 100 };
     private readonly TextBox baseField = new();
     private readonly TextBox randomField = new();
@@ -17,11 +25,11 @@ internal sealed class MainForm : Form
     private readonly Label range = FieldLabel("10 s");
     private readonly Label lockedTarget = FieldLabel("—");
     private readonly Label notice = new() { AutoSize = true, Margin = new Padding(3, 4, 3, 4) };
-    private readonly Button simulate = new() { Text = "Simulate", AutoSize = true, Dock = DockStyle.Fill };
     private readonly Button stop = new() { Text = "Stop", AutoSize = true, Dock = DockStyle.Fill };
 
     public MainForm()
     {
+        controller = new(input, input, new IntervalPolicy(new SystemRandomSource()), new SystemClickDelay());
         Text = "AutoClicker";
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -56,7 +64,7 @@ internal sealed class MainForm : Form
         AddField(layout, 2, "Random delay (s)", defaults.RandomSeconds, randomField);
         layout.Controls.Add(FieldLabel("Interval range"), 0, 3);
         layout.Controls.Add(range, 1, 3);
-        layout.Controls.Add(FieldLabel("Synthetic target"), 0, 4);
+        layout.Controls.Add(FieldLabel("Locked target"), 0, 4);
         layout.Controls.Add(lockedTarget, 1, 4);
         Span(layout, new CheckBox
         {
@@ -66,28 +74,15 @@ internal sealed class MainForm : Form
             AutoSize = true,
             Margin = new Padding(3, 6, 3, 6)
         }, 5);
-        AddRow(layout, 6, "Global shortcut (planned)", "Ctrl + -");
-        layout.Controls.Add(simulate, 0, 7);
-        layout.Controls.Add(stop, 1, 7);
+        layout.Controls.Add(FieldLabel("Global shortcut"), 0, 6);
+        layout.Controls.Add(hotkeyStatus, 1, 6);
+        Span(layout, stop, 7);
         Span(layout, notice, 8);
         Controls.Add(layout);
 
         baseField.TextChanged += (_, _) => RefreshView();
         randomField.TextChanged += (_, _) => RefreshView();
-        simulate.Click += (_, _) =>
-        {
-            if (ClickSettings.TryParse(baseField.Text, randomField.Text, out var settings, out _))
-                controller.Start(settings);
-            RefreshView();
-        };
-        stop.Click += async (_, _) =>
-        {
-            var pending = controller.StopAsync();
-            RefreshView();
-            await pending;
-            if (!IsDisposed)
-                RefreshView();
-        };
+        stop.Click += async (_, _) => await StopAndRefreshAsync();
         refreshTimer.Tick += (_, _) => RefreshView();
         RefreshView();
         refreshTimer.Start();
@@ -99,6 +94,111 @@ internal sealed class MainForm : Form
         base.OnShown(e);
         ApplyMinimumSize();
         ClientSize = ScaleForCurrentDpi(InitialClientSize);
+        initialized = true;
+        try
+        {
+            SystemEvents.DisplaySettingsChanged += OnDisplayChange;
+            SystemEvents.SessionSwitch += OnSessionSwitch;
+            monitoring = true;
+            hotkeys.Register(Handle);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+            SystemEvents.DisplaySettingsChanged -= OnDisplayChange;
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
+            monitoring = false;
+            hotkeys.Dispose();
+            systemNotice = "System monitoring unavailable. Restart AutoClicker.";
+        }
+        RefreshView();
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (initialized && monitoring && !closing)
+            hotkeys.Register(Handle);
+    }
+
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        if (initialized)
+        {
+            hotkeys.Dispose();
+            input.Invalidate();
+            controller.StopAsync().GetAwaiter().GetResult();
+        }
+        base.OnHandleDestroyed(e);
+    }
+
+    protected override void WndProc(ref Message message)
+    {
+        if (message.Msg == HotkeyRegistration.Message && initialized && !closing &&
+            hotkeys.Accepts(message.WParam.ToInt32()))
+        {
+            if (controller.Snapshot.State != ClickState.Stopped)
+                _ = StopAndRefreshAsync();
+            else if (Volatile.Read(ref sessionLocked) == 0 &&
+                ClickSettings.TryParse(baseField.Text, randomField.Text, out var settings, out _))
+            {
+                systemNotice = null;
+                controller.Start(settings);
+                RefreshView();
+            }
+            else
+                RefreshView();
+            return;
+        }
+        base.WndProc(ref message);
+    }
+
+    private async Task StopAndRefreshAsync()
+    {
+        var pending = controller.StopAsync();
+        if (!closing)
+            RefreshView();
+        await pending;
+        if (!closing && !IsDisposed)
+            RefreshView();
+    }
+
+    private void OnDisplayChange(object? sender, EventArgs e) =>
+        InvalidateRun("Display changed. Press Ctrl+- to capture a new target.");
+
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionLogoff
+            or SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect)
+        {
+            Volatile.Write(ref sessionLocked, 1);
+            InvalidateRun("Session changed. Stopped.");
+        }
+        else if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.SessionLogon
+            or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect)
+            Volatile.Write(ref sessionLocked, 0);
+    }
+
+    private void InvalidateRun(string reason)
+    {
+        input.Invalidate();
+        try
+        {
+            if (IsHandleCreated && !IsDisposed)
+                BeginInvoke((Action)(() =>
+                {
+                    if (closing || IsDisposed)
+                        return;
+                    if (controller.Snapshot.State != ClickState.Stopped)
+                    {
+                        systemNotice = reason;
+                        _ = StopAndRefreshAsync();
+                    }
+                }));
+        }
+        catch (InvalidOperationException)
+        {
+            // The form is closing or recreating its window; destruction also stops the worker.
+        }
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -127,20 +227,37 @@ internal sealed class MainForm : Form
         var valid = ClickSettings.TryParse(baseField.Text, randomField.Text, out var settings, out var error);
         baseField.ReadOnly = active;
         randomField.ReadOnly = active;
-        simulate.Enabled = !active && valid;
         stop.Enabled = active;
-        status.Text = snapshot.State == ClickState.Running ? "Simulating" : snapshot.State.ToString();
+        status.Text = snapshot.State.ToString();
+        hotkeyStatus.Text = hotkeys.MainRegistered ? hotkeys.Status : "Unavailable";
         lockedTarget.Text = snapshot.Target is { } point ? $"({point.X}, {point.Y})" : "—";
         range.Text = valid
             ? settings.RandomSeconds == 0
                 ? $"{Format(settings.BaseSeconds)} s"
                 : $"{Format(settings.BaseSeconds)}–{Format(settings.MaximumSeconds)} s"
             : "Invalid";
-        notice.Text = !valid ? error : snapshot.Error ?? $"Simulation only (no mouse input). Clicks: {snapshot.ClickCount}";
+        notice.Text = !hotkeys.MainRegistered ? systemNotice ?? hotkeys.Status
+            : !valid ? error : snapshot.Error ?? systemNotice ?? $"Clicks: {snapshot.ClickCount}  |  Ctrl+- toggles";
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (e.Cancel)
+            return;
+        closing = true;
+        hotkeys.Dispose();
+        controller.StopAsync().GetAwaiter().GetResult();
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        if (monitoring)
+        {
+            SystemEvents.DisplaySettingsChanged -= OnDisplayChange;
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
+            monitoring = false;
+        }
         refreshTimer.Stop();
         refreshTimer.Dispose();
         // The core worker never uses the UI synchronization context.
@@ -157,23 +274,6 @@ internal sealed class MainForm : Form
         field.Dock = DockStyle.Fill;
         field.AccessibleName = label;
         panel.Controls.Add(field, 1, row);
-    }
-
-    // Deliberately synthetic; Phase 03 supplies Windows adapters.
-    private sealed class SyntheticCursor : ICursorProvider
-    {
-        public ScreenPoint Capture() => new(-100, 200);
-    }
-
-    private sealed class NoOpClickSink : IClickSink
-    {
-        public void Click(ScreenPoint target) { }
-    }
-
-    private static void AddRow(TableLayoutPanel panel, int row, string name, string value)
-    {
-        panel.Controls.Add(FieldLabel(name), 0, row);
-        panel.Controls.Add(FieldLabel(value), 1, row);
     }
 
     private static Label FieldLabel(string text) => new()
