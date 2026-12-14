@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/AutoClick.Core/AutoClick.Core.csproj" />
+  <Project Path="src/AutoClick.Windows/AutoClick.Windows.csproj" />
+  <Project Path="tests/AutoClick.Core.Tests/AutoClick.Core.Tests.csproj" />
+</Solution>

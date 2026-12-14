@@ -1,6 +1,6 @@
 # Product description — AutoClicker v1.0
 
-Status: proposed baseline for owner review (2026-12-13).
+Status: baseline approved by owner on 2026-12-13 (PR #2).
 
 ## Objective
 
