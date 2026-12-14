@@ -133,8 +133,8 @@ public sealed class NativeAdapterTests
         using var hotkeys = new HotkeyRegistration(native);
         hotkeys.Register(123);
         Assert.Equal(new[] {
-            (HotkeyRegistration.MainId, 0x4002u, 0xBDu),
-            (HotkeyRegistration.NumpadId, 0x4002u, 0x6Du)
+            (HotkeyRegistration.MainId, 0x4002u, 0xBEu),
+            (HotkeyRegistration.NumpadId, 0x4002u, 0x6Eu)
         }, native.Registrations.ToArray());
         Assert.True(hotkeys.Accepts(HotkeyRegistration.MainId));
         Assert.True(hotkeys.Accepts(HotkeyRegistration.NumpadId));
