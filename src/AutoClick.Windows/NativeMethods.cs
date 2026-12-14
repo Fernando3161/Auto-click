@@ -28,7 +28,17 @@ internal sealed class NativeMouse : IMouseNative
         return monitors.ToArray();
     }
 
-    public bool IsLeftButtonDown() => (NativeMethods.GetAsyncKeyState(0x01) & 0x8000) != 0;
+    public bool AreButtonsSwapped() => NativeMethods.GetSystemMetrics(NativeMethods.SmSwapButton) != 0;
+
+    public bool IsButtonDown(PhysicalMouseButton button) =>
+        (NativeMethods.GetAsyncKeyState(VirtualKey(button)) & 0x8000) != 0;
+
+    internal static int VirtualKey(PhysicalMouseButton button) => button switch
+    {
+        PhysicalMouseButton.Left => 0x01,
+        PhysicalMouseButton.Right => 0x02,
+        _ => throw new ArgumentOutOfRangeException(nameof(button))
+    };
 
     public bool IsOwnWindow(ScreenPoint point)
     {
@@ -39,8 +49,20 @@ internal sealed class NativeMouse : IMouseNative
         return pid == (uint)Environment.ProcessId;
     }
 
-    public uint SendClick() => Send(NativeMethods.MouseLeftDown, NativeMethods.MouseLeftUp);
-    public bool ReleaseLeft() => Send(NativeMethods.MouseLeftUp) == 1;
+    internal static (uint Down, uint Up) ButtonFlags(PhysicalMouseButton button) => button switch
+    {
+        PhysicalMouseButton.Left => (NativeMethods.MouseLeftDown, NativeMethods.MouseLeftUp),
+        PhysicalMouseButton.Right => (NativeMethods.MouseRightDown, NativeMethods.MouseRightUp),
+        _ => throw new ArgumentOutOfRangeException(nameof(button))
+    };
+
+    public uint SendClick(PhysicalMouseButton button)
+    {
+        var (down, up) = ButtonFlags(button);
+        return Send(down, up);
+    }
+
+    public bool ReleaseButton(PhysicalMouseButton button) => Send(ButtonFlags(button).Up) == 1;
 
     private static uint Send(params uint[] flags)
     {
@@ -64,6 +86,9 @@ internal static class NativeMethods
 {
     internal const uint MouseLeftDown = 0x0002;
     internal const uint MouseLeftUp = 0x0004;
+    internal const uint MouseRightDown = 0x0008;
+    internal const uint MouseRightUp = 0x0010;
+    internal const int SmSwapButton = 23;
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct Point { public int X; public int Y; }
@@ -107,6 +132,9 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     internal static extern short GetAsyncKeyState(int key);
+
+    [DllImport("user32.dll")]
+    internal static extern int GetSystemMetrics(int index);
 
     [DllImport("user32.dll")]
     internal static extern nint WindowFromPoint(Point point);

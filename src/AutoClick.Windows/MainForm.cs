@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security;
 using AutoClick.Core;
 using Microsoft.Win32;
 
@@ -17,7 +18,23 @@ internal sealed class MainForm : Form
     private bool monitoring;
     private bool initialized;
     private bool closing;
+    private bool exitRequested;
+    private bool syncingStartup;
+    private ClickSettings? lastSaved;
+    private bool settingsDirty;
+    private string? settingsNotice;
+    private string? startupNotice;
     private int sessionLocked;
+    private readonly SettingsStore settingsStore = SettingsStore.ForCurrentUser();
+    private readonly StartupRegistration startup = new(new RegistryStartupStore(), Environment.ProcessPath ?? Application.ExecutablePath);
+    private readonly CheckBox startupCheck = new()
+    {
+        Text = "Start with Windows", AutoSize = true, Margin = new Padding(3, 6, 3, 6)
+    };
+    private readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "AutoClicker — Stopped" };
+    private readonly ContextMenuStrip trayMenu = new();
+    private readonly ToolStripMenuItem trayStop = new("Stop") { Enabled = false };
+    private readonly System.Windows.Forms.Timer settingsTimer = new() { Interval = 400 };
     private readonly System.Windows.Forms.Timer refreshTimer = new() { Interval = 100 };
     private readonly TextBox baseField = new();
     private readonly TextBox randomField = new();
@@ -36,7 +53,10 @@ internal sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = InitialClientSize;
 
-        var defaults = ClickSettings.Default;
+        var loaded = settingsStore.Load();
+        var defaults = loaded.Settings;
+        lastSaved = loaded.HasSavedSettings ? defaults : null;
+        settingsNotice = loaded.Warning;
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -66,34 +86,37 @@ internal sealed class MainForm : Form
         layout.Controls.Add(range, 1, 3);
         layout.Controls.Add(FieldLabel("Locked target"), 0, 4);
         layout.Controls.Add(lockedTarget, 1, 4);
-        Span(layout, new CheckBox
-        {
-            Text = "Start with Windows",
-            Checked = false,
-            Enabled = false,
-            AutoSize = true,
-            Margin = new Padding(3, 6, 3, 6)
-        }, 5);
+        Span(layout, startupCheck, 5);
         layout.Controls.Add(FieldLabel("Global shortcut"), 0, 6);
         layout.Controls.Add(hotkeyStatus, 1, 6);
         Span(layout, stop, 7);
         Span(layout, notice, 8);
         Controls.Add(layout);
 
-        baseField.TextChanged += (_, _) => RefreshView();
-        randomField.TextChanged += (_, _) => RefreshView();
+        baseField.TextChanged += (_, _) => SettingsEdited();
+        randomField.TextChanged += (_, _) => SettingsEdited();
+        settingsTimer.Tick += (_, _) => SavePendingSettings();
+        startupCheck.CheckedChanged += (_, _) => ChangeStartup();
+        var open = new ToolStripMenuItem("Open");
+        var exit = new ToolStripMenuItem("Exit");
+        open.Click += (_, _) => OpenFromTray();
+        trayStop.Click += async (_, _) => await StopAndRefreshAsync();
+        exit.Click += (_, _) => { exitRequested = true; Close(); };
+        trayMenu.Items.AddRange([open, trayStop, new ToolStripSeparator(), exit]);
+        tray.ContextMenuStrip = trayMenu;
+        tray.DoubleClick += (_, _) => OpenFromTray();
         stop.Click += async (_, _) => await StopAndRefreshAsync();
         refreshTimer.Tick += (_, _) => RefreshView();
+        RefreshStartupState();
         RefreshView();
-        refreshTimer.Start();
     }
 
-    // Establish the minimum after WinForms has selected the monitor and scaled the form.
-    protected override void OnShown(EventArgs e)
+    // Explicit initialization also works for an initially hidden tray launch.
+    public void InitializeRuntime()
     {
-        base.OnShown(e);
-        ApplyMinimumSize();
-        ClientSize = ScaleForCurrentDpi(InitialClientSize);
+        if (initialized)
+            return;
+        _ = Handle;
         initialized = true;
         try
         {
@@ -109,6 +132,109 @@ internal sealed class MainForm : Form
             monitoring = false;
             hotkeys.Dispose();
             systemNotice = "System monitoring unavailable. Restart AutoClicker.";
+        }
+        tray.Visible = true;
+        refreshTimer.Start();
+        RefreshView();
+    }
+
+    // Establish the minimum after WinForms has selected the monitor and scaled the form.
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ApplyMinimumSize();
+        ClientSize = ScaleForCurrentDpi(InitialClientSize);
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if (initialized && !closing && WindowState == FormWindowState.Minimized)
+            HideToTray();
+    }
+
+    private void HideToTray()
+    {
+        SavePendingSettings();
+        Hide();
+    }
+
+    private void OpenFromTray()
+    {
+        if (closing)
+            return;
+        RefreshStartupState();
+        WindowState = FormWindowState.Normal;
+        Show();
+        Activate();
+        RefreshView();
+    }
+
+    private void SettingsEdited()
+    {
+        settingsDirty = true;
+        settingsTimer.Stop();
+        settingsTimer.Start();
+        RefreshView();
+    }
+
+    private void SavePendingSettings()
+    {
+        settingsTimer.Stop();
+        if (!settingsDirty || !ClickSettings.TryParse(baseField.Text, randomField.Text, out var settings, out _))
+            return;
+        if (settings == lastSaved)
+        {
+            settingsDirty = false;
+            return;
+        }
+        try
+        {
+            settingsStore.Save(settings);
+            lastSaved = settings;
+            settingsDirty = false;
+            settingsNotice = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            settingsNotice = "Could not save settings. Check local folder access.";
+        }
+        if (!closing)
+            RefreshView();
+    }
+
+    private void RefreshStartupState()
+    {
+        syncingStartup = true;
+        try
+        {
+            var state = startup.ReadState();
+            startupCheck.Enabled = true;
+            startupCheck.Checked = state != StartupState.Disabled;
+            startupNotice = state == StartupState.Stale
+                ? "Startup path changed. Uncheck and re-enable to update." : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
+        {
+            startupCheck.Enabled = false;
+            startupNotice = "Could not read startup registration.";
+        }
+        finally { syncingStartup = false; }
+    }
+
+    private void ChangeStartup()
+    {
+        if (syncingStartup || closing)
+            return;
+        try
+        {
+            startup.SetEnabled(startupCheck.Checked);
+            RefreshStartupState();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
+        {
+            RefreshStartupState();
+            startupNotice = "Could not change startup registration. Check permissions or path.";
         }
         RefreshView();
     }
@@ -228,6 +354,8 @@ internal sealed class MainForm : Form
         baseField.ReadOnly = active;
         randomField.ReadOnly = active;
         stop.Enabled = active;
+        trayStop.Enabled = active;
+        tray.Text = $"AutoClicker — {snapshot.State}";
         status.Text = snapshot.State.ToString();
         hotkeyStatus.Text = hotkeys.MainRegistered ? hotkeys.Status : "Unavailable";
         lockedTarget.Text = snapshot.Target is { } point ? $"({point.X}, {point.Y})" : "—";
@@ -237,7 +365,7 @@ internal sealed class MainForm : Form
                 : $"{Format(settings.BaseSeconds)}–{Format(settings.MaximumSeconds)} s"
             : "Invalid";
         notice.Text = !hotkeys.MainRegistered ? systemNotice ?? hotkeys.Status
-            : !valid ? error : snapshot.Error ?? systemNotice ?? $"Clicks: {snapshot.ClickCount}  |  Ctrl+. toggles";
+            : !valid ? error : snapshot.Error ?? systemNotice ?? startupNotice ?? settingsNotice ?? $"Clicks: {snapshot.ClickCount}  |  Ctrl+. toggles";
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -245,7 +373,14 @@ internal sealed class MainForm : Form
         base.OnFormClosing(e);
         if (e.Cancel)
             return;
+        if (e.CloseReason == CloseReason.UserClosing && !exitRequested)
+        {
+            e.Cancel = true;
+            HideToTray();
+            return;
+        }
         closing = true;
+        SavePendingSettings();
         hotkeys.Dispose();
         controller.StopAsync().GetAwaiter().GetResult();
     }
@@ -260,6 +395,11 @@ internal sealed class MainForm : Form
         }
         refreshTimer.Stop();
         refreshTimer.Dispose();
+        settingsTimer.Stop();
+        settingsTimer.Dispose();
+        tray.Visible = false;
+        tray.Dispose();
+        trayMenu.Dispose();
         // The core worker never uses the UI synchronization context.
         controller.DisposeAsync().AsTask().GetAwaiter().GetResult();
         base.OnFormClosed(e);

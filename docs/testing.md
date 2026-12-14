@@ -28,11 +28,11 @@ Commands are targets, not executed as part of documentation. CI must run on a pi
 | R09 | Atomic config save, missing/corrupt/unknown version, invalid data, valid reload | Change values, exit/relaunch; see persisted values but stopped state and no locked target. |
 | R10 | Fake registration quoting, enable/disable, access failure, stale path | Enable, sign out/in, verify one stopped tray instance; disable and verify no launch next sign-in; relocate and re-enable if needed. |
 | R11 | Simulated duplicate instance policy | Launch twice (including during active run); no duplicate worker/process remains. |
-| R12 | Negative coordinates, bounds, topology change and injection failure through fake adapter | Use two monitors with differing scaling and one negative-coordinate display; click correct target; unplug/rearrange or lock session and verify safe stop; confirm no automatic restart. |
+| R12 | Negative coordinates, bounds, topology change, primary-button mapping, held-button and partial release tests through fake adapter | Use two monitors with differing scaling and one negative-coordinate display; click correct target; unplug/rearrange or lock session and verify safe stop; confirm no automatic restart. Test both Windows primary-button settings on the harmless surface. |
 
 ## Safe manual input procedure (Phase 03 onward)
 
-1. Use an ordinary Windows 11 desktop or disposable VM and open a dedicated test window that logs each left-click coordinate and monotonic timestamp; no destructive actions or other applications under the target.
+1. Use an ordinary Windows 11 desktop or disposable VM and open a dedicated test window that logs each primary-click coordinate and monotonic timestamp; no destructive actions or other applications under the target.
 2. Start with base 1 s, jitter 0.5 s, and keep hands ready for Ctrl+. to stop. Confirm the test window is in front before activation.
 3. Activate at A, verify the first click without the interval delay, then move the mouse to B. Confirm subsequent clicks land at A. Stop while waiting, wait at least the maximum interval plus margin, and confirm no additional clicks.
 4. Reactivate at B, check new lock; repeat with jitter 0 and with B=10.5, R=5. Check behavior on a second monitor and during failure cases.
