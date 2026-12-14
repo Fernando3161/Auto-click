@@ -13,12 +13,12 @@ strong{font-size:36px} pre{height:230px;overflow:auto;background:white;padding:1
 </head>
 <body>
 <h1>Safe click test</h1>
-<p>Only the two panels below count left mouse clicks. No links or destructive actions. Start AutoClicker while pointing at A, move to B, then stop with Ctrl + period. Test at 1 + 0.5 seconds initially.</p>
+<p>Only the two panels below count primary mouse clicks. No links or destructive actions. Start AutoClicker while pointing at A, move to B, then stop with Ctrl + period. Test at 1 + 0.5 seconds initially.</p>
 <div class="targets"><div class="target" id="A">Target A<strong id="countA">0</strong></div><div class="target" id="B">Target B<strong id="countB">0</strong></div></div>
-<p id="summary">No clicks yet.</p><button id="reset">Reset log (stop AutoClicker first)</button>
+<p id="summary">No clicks yet.</p><p id="secondary">Secondary/context-menu events: 0</p><button id="reset">Reset log (stop AutoClicker first)</button>
 <pre id="log" aria-live="off"></pre>
 <script>
-const counts={A:0,B:0}; let times=[],lines=[];const log=document.getElementById('log');
+const counts={A:0,B:0}; let times=[],lines=[],secondaryCount=0;const log=document.getElementById('log');
 for(const name of ['A','B'])document.getElementById(name).addEventListener('click',e=>{
  if(e.button!==0)return; e.preventDefault();
  const t=performance.now();const delta=times.length?t-times[times.length-1]:null;times.push(t);
@@ -28,5 +28,6 @@ for(const name of ['A','B'])document.getElementById(name).addEventListener('clic
  const d=times.slice(1).map((v,i)=>(v-times[i])/1000);
  document.getElementById('summary').textContent=d.length?'Intervals: '+d.length+' | min '+Math.min(...d).toFixed(3)+' s | max '+Math.max(...d).toFixed(3)+' s | mean '+(d.reduce((a,b)=>a+b,0)/d.length).toFixed(3)+' s':'First click received.';
 });
-document.getElementById('reset').addEventListener('click',()=>{counts.A=counts.B=0;times=[];lines=[];log.textContent='';document.getElementById('countA').textContent='0';document.getElementById('countB').textContent='0';document.getElementById('summary').textContent='No clicks yet.';});
+document.addEventListener('contextmenu',e=>{e.preventDefault();document.getElementById('secondary').textContent='Secondary/context-menu events: '+(++secondaryCount);});
+document.getElementById('reset').addEventListener('click',()=>{counts.A=counts.B=0;secondaryCount=0;document.getElementById('secondary').textContent='Secondary/context-menu events: 0';times=[];lines=[];log.textContent='';document.getElementById('countA').textContent='0';document.getElementById('countB').textContent='0';document.getElementById('summary').textContent='No clicks yet.';});
 </script></body></html>
