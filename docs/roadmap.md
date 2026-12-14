@@ -21,4 +21,4 @@ Use sequential testable phases, one issue and one linked PR per phase, following
 
 ## Current progress
 
-Phase 00: accepted and merged in PR #2. Phase 01: accepted by owner and merged in PR #4 (owner confirmed revised GUI). Phase 02: accepted and merged in PR #6. Phase 03: accepted and merged in PR #8; owner observed clicking and stop, Chrome context-menu cause unresolved; full timing/monitor evidence pending final regression. Phase 04: lifecycle preview under review (issue #9). Phase 05: planned.
+Phase 00: accepted and merged in PR #2. Phase 01: accepted by owner and merged in PR #4 (owner confirmed revised GUI). Phase 02: accepted and merged in PR #6. Phase 03: accepted and merged in PR #8; owner observed clicking and stop, Chrome context-menu observation later traced by owner to swapped mouse buttons; primary-button mapping corrected in Phase 04, pending real regression. Full timing/monitor evidence pending final regression. Phase 04: lifecycle preview under review (issue #9). Phase 05: planned.
