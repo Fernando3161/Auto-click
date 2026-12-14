@@ -85,15 +85,16 @@ public sealed class ClickController(
     {
         lock (gate)
         {
-            if (session is null)
+            var current = session;
+            if (current is null)
                 return Task.CompletedTask;
 
             if (state != ClickState.Stopping)
             {
                 state = ClickState.Stopping;
-                session.Cancellation.Cancel();
+                current.Cancellation.Cancel();
             }
-            return session.Worker;
+            return current.Worker;
         }
     }
 
