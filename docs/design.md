@@ -25,7 +25,7 @@ Startup defaults to Stopped on every process launch. Errors return to Stopped wi
 
 ## Scheduling
 
-Represent user input as invariant decimal seconds; convert to a time span with documented precision. For each subsequent click sample a fresh uniform value u in [0,1), then compute B + R*u. Use an asynchronous cancellable delay with monotonic timing for measured intervals; no busy-wait, catch-up burst or wall-clock dependence. Schedule from completed prior click rather than accumulating missed deadlines. OS scheduling can add latency; do not promise real-time precision. Cancellation is checked before dispatch inside the same serialized gate used for stop.
+Represent user input as invariant decimal seconds. Round computed durations up to 100 ns ticks, and the production timer wait up to whole milliseconds (sub-millisecond quantization, not real-time precision). For each subsequent click sample a fresh uniform value u in [0,1), then compute B + R*u. Use an asynchronous cancellable delay with monotonic timing for measured intervals; no busy-wait, catch-up burst or wall-clock dependence. Schedule from completed prior click rather than accumulating missed deadlines. OS scheduling can add latency; do not promise real-time precision. Cancellation is checked before dispatch inside the same serialized gate used for stop.
 
 ## Windows interaction
 
@@ -36,7 +36,7 @@ Represent user input as invariant decimal seconds; convert to a time span with d
 
 ## GUI and lifecycle
 
-WinForms window with simple original layout, system tray icon and context menu. Activate only with the global hotkey; GUI and tray expose Stop while active, so mouse activation cannot inadvertently target the app's own controls. All UI updates marshalled to UI thread. Hide window on close/minimize; explicit tray Exit shuts down. Notify user of hotkey registration failure so they can recover. Single instance by a named per-session mutex; second launch must not start another worker. No network calls.
+WinForms window with simple original layout, system tray icon and context menu. Phase 02 only: a temporary Simulate button invokes the core with a synthetic coordinate and a no-op sink; it never registers a global shortcut or uses physical mouse input. Phase 03 removes that simulated activation from the production GUI. Activate only with the global hotkey; GUI and tray expose Stop while active, so mouse activation cannot inadvertently target the app's own controls. All UI updates marshalled to UI thread. Hide window on close/minimize; explicit tray Exit shuts down. Notify user of hotkey registration failure so they can recover. Single instance by a named per-session mutex; second launch must not start another worker. No network calls.
 
 ## Configuration and startup
 
