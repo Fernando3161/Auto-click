@@ -57,7 +57,8 @@ internal sealed class RegistryStartupStore : IStartupStore
 
     public void Write(string command)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(RunPath, writable: true);
+        using var key = Registry.CurrentUser.CreateSubKey(RunPath, writable: true)
+            ?? throw new InvalidOperationException("Could not open startup registry key.");
         key.SetValue(ValueName, command, RegistryValueKind.String);
     }
 
