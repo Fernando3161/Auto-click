@@ -165,7 +165,7 @@ internal sealed class MainForm : Form
     private void OnDisplayChange(object? sender, EventArgs e) =>
         InvalidateRun("Display changed. Press Ctrl+- to capture a new target.");
 
-    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
     {
         if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionLogoff
             or SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect)
