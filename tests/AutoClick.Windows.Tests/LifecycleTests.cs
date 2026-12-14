@@ -81,11 +81,11 @@ public sealed class LifecycleTests : IDisposable
         var fake = new FakeStartup { Command = "\"C:\\Old\\AutoClicker.exe\" --tray" };
         var registration = new StartupRegistration(fake, @"C:\New\AutoClicker.exe");
         Assert.Equal(StartupState.Stale, registration.ReadState());
-        Assert.Contains("Old", fake.Command);
+        Assert.Contains("Old", fake.Command!);
         registration.SetEnabled(false);
         registration.SetEnabled(true);
         Assert.Equal(StartupState.Current, registration.ReadState());
-        Assert.Contains("New", fake.Command);
+        Assert.Contains("New", fake.Command!);
     }
 
     [Fact]
