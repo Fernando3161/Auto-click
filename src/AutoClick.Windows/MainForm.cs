@@ -19,7 +19,7 @@ internal sealed class MainForm : Form
     private bool initialized;
     private bool closing;
     private bool exitRequested;
-    private bool syncingStartup;
+    private StartupState startupState;
     private ClickSettings? lastSaved;
     private bool settingsDirty;
     private string? settingsNotice;
@@ -31,6 +31,7 @@ internal sealed class MainForm : Form
     {
         Text = "Start with Windows", AutoSize = true, Margin = new Padding(3, 6, 3, 6)
     };
+    private readonly LinkLabel startupAction = new() { AutoSize = true, Anchor = AnchorStyles.Left };
     private readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "AutoClicker — Stopped" };
     private readonly ContextMenuStrip trayMenu = new();
     private readonly ToolStripMenuItem trayStop = new("Stop") { Enabled = false };
@@ -86,7 +87,8 @@ internal sealed class MainForm : Form
         layout.Controls.Add(range, 1, 3);
         layout.Controls.Add(FieldLabel("Locked target"), 0, 4);
         layout.Controls.Add(lockedTarget, 1, 4);
-        Span(layout, startupCheck, 5);
+        layout.Controls.Add(startupCheck, 0, 5);
+        layout.Controls.Add(startupAction, 1, 5);
         layout.Controls.Add(FieldLabel("Global shortcut"), 0, 6);
         layout.Controls.Add(hotkeyStatus, 1, 6);
         Span(layout, stop, 7);
@@ -96,7 +98,9 @@ internal sealed class MainForm : Form
         baseField.TextChanged += (_, _) => SettingsEdited();
         randomField.TextChanged += (_, _) => SettingsEdited();
         settingsTimer.Tick += (_, _) => SavePendingSettings();
-        startupCheck.CheckedChanged += (_, _) => ChangeStartup();
+        startupCheck.Click += (_, _) => ChangeStartup(startupCheck.Checked);
+        startupAction.LinkClicked += (_, _) => ResolveStartup();
+        Activated += (_, _) => { RefreshStartupState(); RefreshView(); };
         var open = new ToolStripMenuItem("Open");
         var exit = new ToolStripMenuItem("Exit");
         open.Click += (_, _) => OpenFromTray();
@@ -205,30 +209,63 @@ internal sealed class MainForm : Form
 
     private void RefreshStartupState()
     {
-        syncingStartup = true;
+        if (closing)
+            return;
         try
         {
-            var state = startup.ReadState();
+            startupState = startup.ReadState();
             startupCheck.Enabled = true;
-            startupCheck.Checked = state != StartupState.Disabled;
-            startupNotice = state == StartupState.Stale
-                ? "Startup path changed. Uncheck and re-enable to update." : null;
+            startupCheck.CheckState = startupState switch
+            {
+                StartupState.Current => CheckState.Checked,
+                StartupState.Disabled => CheckState.Unchecked,
+                _ => CheckState.Indeterminate
+            };
+            startupAction.Visible = startupCheck.CheckState == CheckState.Indeterminate;
+            startupAction.Text = startupState == StartupState.Stale ? "Use this copy" : "Open Startup apps";
+            startupNotice = startupState switch
+            {
+                StartupState.Stale => "Startup points to a different copy of AutoClicker.",
+                StartupState.Blocked => "Windows has disabled AutoClicker. Enable it in Startup apps.",
+                StartupState.Unknown => "Check AutoClicker in Windows Startup apps.",
+                _ => null
+            };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
         {
             startupCheck.Enabled = false;
+            startupCheck.CheckState = CheckState.Indeterminate;
+            startupAction.Visible = false;
             startupNotice = "Could not read startup registration.";
         }
-        finally { syncingStartup = false; }
     }
 
-    private void ChangeStartup()
+    private void ResolveStartup()
     {
-        if (syncingStartup || closing)
+        if (startupState == StartupState.Stale)
+        {
+            ChangeStartup(true);
+            return;
+        }
+        try
+        {
+            using var settings = System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            startupNotice = "Open Windows Settings > Apps > Startup to enable AutoClicker.";
+            RefreshView();
+        }
+    }
+
+    private void ChangeStartup(bool enabled)
+    {
+        if (closing)
             return;
         try
         {
-            startup.SetEnabled(startupCheck.Checked);
+            startup.SetEnabled(enabled);
             RefreshStartupState();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
@@ -355,7 +392,7 @@ internal sealed class MainForm : Form
         randomField.ReadOnly = active;
         stop.Enabled = active;
         trayStop.Enabled = active;
-        tray.Text = $"AutoClicker — {snapshot.State}";
+        tray.Text = snapshot.WaitingForTarget ? "AutoClicker — Running, waiting for target" : $"AutoClicker — {snapshot.State}";
         status.Text = snapshot.State.ToString();
         hotkeyStatus.Text = hotkeys.MainRegistered ? hotkeys.Status : "Unavailable";
         lockedTarget.Text = snapshot.Target is { } point ? $"({point.X}, {point.Y})" : "—";
@@ -365,6 +402,7 @@ internal sealed class MainForm : Form
                 : $"{Format(settings.BaseSeconds)}–{Format(settings.MaximumSeconds)} s"
             : "Invalid";
         notice.Text = !hotkeys.MainRegistered ? systemNotice ?? hotkeys.Status
+            : snapshot.WaitingForTarget ? "Waiting for a free mouse button and target. Ctrl+. stops."
             : !valid ? error : snapshot.Error ?? systemNotice ?? startupNotice ?? settingsNotice ?? $"Clicks: {snapshot.ClickCount}  |  Ctrl+. toggles";
     }
 

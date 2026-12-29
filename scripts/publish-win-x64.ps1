@@ -18,7 +18,7 @@ try {
         throw "Expected exactly one published file, AutoClicker.exe. Found: $($files.Name -join ', ')"
     }
     $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion
-    if ($version -ne '1.0.0.0') { throw "Unexpected file version: $version" }
+    if ($version -ne '1.0.1.0') { throw "Unexpected file version: $version" }
 
     # Run only the EXE, from a fresh path containing spaces and with a fresh extraction cache.
     # This is a headless package load check, not an interactive desktop test.
@@ -29,8 +29,10 @@ try {
         $isolated = Join-Path $temp 'AutoClicker.exe'
         Copy-Item -LiteralPath $exe -Destination $isolated
         $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $temp 'runtime-cache'
-        $process = Start-Process -FilePath $isolated -ArgumentList '--package-check' -WorkingDirectory $temp -PassThru
+        $process = Start-Process -FilePath $isolated -ArgumentList '--package-check' -WorkingDirectory $temp -WindowStyle Hidden -PassThru
         try {
+            # Retain the process handle so Windows PowerShell also reports ExitCode.
+            $null = $process.Handle
             if (-not $process.WaitForExit(60000)) {
                 $process.Kill()
                 $process.WaitForExit()
@@ -52,7 +54,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Could not determine SDK version." }
     "$hash  AutoClicker.exe" | Set-Content -LiteralPath (Join-Path $output 'AutoClicker.exe.sha256') -Encoding ascii
     @(
-        'Product: AutoClicker 1.0.0'
+        'Product: AutoClicker 1.0.1'
         "Source commit: $commit"
         "SDK: $sdk"
         "OS: $([Environment]::OSVersion.VersionString)"

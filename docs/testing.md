@@ -26,7 +26,7 @@ Commands are executed by CI; actual evidence is recorded for each PR. CI must ru
 | R07 | Cancellation during a long wait; repeated toggles; in-flight click synchronization; sink failure; no clicks after stop acknowledgement; no catch-up | Press stop while waiting, verify no new click; repeat start/stop quickly; stop while GUI hidden. |
 | R08 | State transitions and disposal | Close/minimize to tray; reopen; tray Stop; exit while active; confirm no remaining worker/process or registered hotkey. |
 | R09 | Atomic config save, missing/corrupt/unknown version, invalid data, valid reload | Change values, exit/relaunch; see persisted values but stopped state and no locked target. |
-| R10 | Fake registration quoting, enable/disable, access failure, stale path | Enable, sign out/in, verify one stopped tray instance; disable and verify no launch next sign-in; relocate and re-enable if needed. |
+| R10 | Fake registration quoting, enable/disable, access failure, stale path, ignored writes and Windows approval states | Enable, sign out/in, verify one stopped tray instance; disable and verify no launch next sign-in; relocate and re-enable if needed. |
 | R11 | Simulated duplicate instance policy | Launch twice (including during active run); no duplicate worker/process remains. |
 | R12 | Negative coordinates, bounds, topology change, primary-button mapping, held-button and partial release tests through fake adapter | Use two monitors with differing scaling and one negative-coordinate display; click correct target; unplug/rearrange or lock session and verify safe stop; confirm no automatic restart. Test both Windows primary-button settings on the harmless surface. |
 
@@ -40,7 +40,7 @@ Commands are executed by CI; actual evidence is recorded for each PR. CI must ru
 
 For timing evidence report sample count, requested range, observed min/max/mean, Windows/CPU context and timestamp source. Proposed ordinary idle-machine smoke targets: first click within 250 ms of recognized hotkey; stop acknowledgement within 250 ms during a wait; typical measured intervals within nominal bounds plus 250 ms scheduling allowance. These are diagnostic targets, not hard real-time guarantees. Investigate missed/extra clicks and systematic early intervals; never hide OS jitter by altering the configured interval.
 
-See [Phase 05 final manual checklist](../tests/manual/phase-05.md) for release acceptance.
+See the [Phase 06 regression checklist](../tests/manual/phase-06.md) and [full release checklist](../tests/manual/phase-05.md). R05/R07/R12 also cover one absolute move and click batch, temporary blocks, cancellation during a retry and recovery without bursts.
 
 ## Evidence and definition of done
 

@@ -56,23 +56,48 @@ internal sealed class NativeMouse : IMouseNative
         _ => throw new ArgumentOutOfRangeException(nameof(button))
     };
 
-    public uint SendClick(PhysicalMouseButton button)
+    public bool CanReach(ScreenPoint target)
     {
-        var (down, up) = ButtonFlags(button);
-        return Send(down, up);
+        if (!NativeMethods.GetClipCursor(out var clip))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not check the cursor bounds.");
+        return target.X >= clip.Left && target.X < clip.Right && target.Y >= clip.Top && target.Y < clip.Bottom;
     }
 
-    public bool ReleaseButton(PhysicalMouseButton button) => Send(ButtonFlags(button).Up) == 1;
-
-    private static uint Send(params uint[] flags)
+    public uint SendClick(ScreenPoint target, PhysicalMouseButton button)
     {
-        var inputs = flags.Select(flag => new NativeMethods.Input
+        var desktop = new Rectangle(
+            NativeMethods.GetSystemMetrics(76), NativeMethods.GetSystemMetrics(77), // SM_X/YVIRTUALSCREEN
+            NativeMethods.GetSystemMetrics(78), NativeMethods.GetSystemMetrics(79)); // SM_CX/CYVIRTUALSCREEN
+        return Send(ClickInputs(target, button, desktop));
+    }
+
+    internal static NativeMethods.Input[] ClickInputs(ScreenPoint target, PhysicalMouseButton button, Rectangle desktop)
+    {
+        // Aim at the center of the pixel in Windows' 16-bit absolute coordinate space.
+        static int Normalize(int offset, int extent)
         {
-            Type = 0,
-            Mouse = new NativeMethods.MouseInput { Flags = flag }
-        }).ToArray();
-        return NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.Input>());
+            if (extent is <= 0 or > 65536 || offset < 0 || offset >= extent)
+                throw new InvalidOperationException("Cannot address the target on this desktop.");
+            return (int)((2L * offset + 1) * 32768 / extent);
+        }
+
+        var (down, up) = ButtonFlags(button);
+        var move = MouseEvent(0x8000 | 0x4000 | 0x0001); // ABSOLUTE | VIRTUALDESK | MOVE
+        move.Mouse.Dx = Normalize(target.X - desktop.Left, desktop.Width);
+        move.Mouse.Dy = Normalize(target.Y - desktop.Top, desktop.Height);
+        // One SendInput batch prevents physical motion between targeting and pressing.
+        return [move, MouseEvent(down), MouseEvent(up)];
     }
+
+    public bool ReleaseButton(PhysicalMouseButton button) => Send([MouseEvent(ButtonFlags(button).Up)]) == 1;
+
+    private static NativeMethods.Input MouseEvent(uint flags) => new()
+    {
+        Mouse = new NativeMethods.MouseInput { Flags = flags }
+    };
+
+    private static uint Send(NativeMethods.Input[] inputs) =>
+        NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.Input>());
 }
 
 internal sealed class NativeHotkeys : IHotkeyNative
@@ -129,6 +154,10 @@ internal static class NativeMethods
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetClipCursor(out Rect rect);
 
     [DllImport("user32.dll")]
     internal static extern short GetAsyncKeyState(int key);

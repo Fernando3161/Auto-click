@@ -76,13 +76,43 @@ public sealed class LifecycleTests : IDisposable
     }
 
     [Fact]
+    public void StartupReflectsWindowsOverridesWithoutOverridingUserChoice()
+    {
+        var fake = new FakeStartup { Approval = [3, 0, 0, 0, 12] };
+        var registration = new StartupRegistration(fake, @"C:\Tools\AutoClicker.exe");
+        Assert.Equal(StartupState.Disabled, registration.ReadState());
+        registration.SetEnabled(true);
+        Assert.Equal(StartupState.Blocked, registration.ReadState());
+        fake.Approval = [7, 0, 0, 0];
+        Assert.Equal(StartupState.Blocked, registration.ReadState());
+        fake.Approval = [2, 0, 0, 0];
+        Assert.Equal(StartupState.Current, registration.ReadState());
+        fake.Approval = [6, 0, 0, 0];
+        Assert.Equal(StartupState.Current, registration.ReadState());
+        fake.Approval = [3];
+        Assert.Equal(StartupState.Unknown, registration.ReadState());
+        fake.Approval = [99, 0, 0, 0];
+        Assert.Equal(StartupState.Unknown, registration.ReadState());
+        registration.SetEnabled(false);
+        Assert.Equal(StartupState.Disabled, registration.ReadState());
+    }
+
+    [Fact]
+    public void StartupChecksThatWindowsRetainedTheCommand()
+    {
+        var fake = new FakeStartup { IgnoreWrite = true };
+        var registration = new StartupRegistration(fake, @"C:\Tools\AutoClicker.exe");
+        Assert.Throws<IOException>(() => registration.SetEnabled(true));
+        Assert.Equal(StartupState.Disabled, registration.ReadState());
+    }
+
+    [Fact]
     public void StalePathIsReportedAndExplicitReenableUpdatesIt()
     {
         var fake = new FakeStartup { Command = "\"C:\\Old\\AutoClicker.exe\" --tray" };
         var registration = new StartupRegistration(fake, @"C:\New\AutoClicker.exe");
         Assert.Equal(StartupState.Stale, registration.ReadState());
         Assert.Contains("Old", fake.Command!);
-        registration.SetEnabled(false);
         registration.SetEnabled(true);
         Assert.Equal(StartupState.Current, registration.ReadState());
         Assert.Contains("New", fake.Command!);
@@ -126,12 +156,15 @@ public sealed class LifecycleTests : IDisposable
     private sealed class FakeStartup : IStartupStore
     {
         public string? Command { get; set; }
+        public byte[]? Approval { get; set; }
+        public byte[]? ReadApproval() => Approval;
+        public bool IgnoreWrite { get; init; }
         public bool Denied { get; init; }
         public string? Read() => Command;
         public void Write(string command)
         {
             if (Denied) throw new UnauthorizedAccessException();
-            Command = command;
+            if (!IgnoreWrite) Command = command;
         }
         public void Remove() => Command = null;
     }

@@ -143,6 +143,42 @@ public sealed class ControllerTests
         Assert.Throws<ObjectDisposedException>(() => controller.Start(ClickSettings.Default));
     }
 
+    [Fact]
+    public async Task BlockedDispatchKeepsOneTargetAndResumesWithoutCatchUp()
+    {
+        var cursor = new FakeCursor { Point = new(12, 34) };
+        var sink = new FakeSink { Blocked = true };
+        var delay = new ManualDelay();
+        await using var controller = Create(cursor, sink, delay);
+        Assert.True(controller.Start(ClickSettings.Default));
+        var retry = await delay.NextAsync();
+        Assert.True(controller.Snapshot.WaitingForTarget);
+        Assert.Equal(0, controller.Snapshot.ClickCount);
+        Assert.Equal(TimeSpan.FromMilliseconds(100), retry.Duration);
+        cursor.Point = new(90, 90);
+        retry.Release();
+        retry = await delay.NextAsync();
+        Assert.Empty(sink.Points);
+        sink.Blocked = false;
+        retry.Release();
+        var interval = await delay.NextAsync();
+        Assert.Equal(TimeSpan.FromSeconds(10), interval.Duration);
+        Assert.False(controller.Snapshot.WaitingForTarget);
+        Assert.Equal(new ScreenPoint(12, 34), Assert.Single(sink.Points));
+        sink.Blocked = true;
+        interval.Release();
+        retry = await delay.NextAsync();
+        Assert.Equal(ClickState.Running, controller.Snapshot.State);
+        Assert.True(controller.Snapshot.WaitingForTarget);
+        await controller.ToggleAsync(ClickSettings.Default);
+        sink.Blocked = false;
+        retry.Release();
+        Assert.Equal(ClickState.Stopped, controller.Snapshot.State);
+        Assert.False(controller.Snapshot.WaitingForTarget);
+        Assert.Equal(1, controller.Snapshot.ClickCount);
+        Assert.Single(sink.Points);
+    }
+
     private static ClickController Create(FakeCursor cursor, FakeSink sink, ManualDelay delay) =>
         new(cursor, sink, new IntervalPolicy(new HalfRandom()), delay);
 
@@ -159,14 +195,18 @@ public sealed class ControllerTests
         public ConcurrentQueue<ScreenPoint> Points { get; } = new();
         public int FailAt { get; init; }
         public Task Failure => failed.Task;
-        public void Click(ScreenPoint target)
+        public bool Blocked { get; set; }
+        public bool TryClick(ScreenPoint target)
         {
+            if (Blocked)
+                return false;
             if (++calls == FailAt)
             {
                 failed.TrySetResult();
                 throw new InvalidOperationException("simulated click failure");
             }
             Points.Enqueue(target);
+            return true;
         }
     }
 
@@ -175,12 +215,13 @@ public sealed class ControllerTests
         private int calls;
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public void Click(ScreenPoint target)
+        public bool TryClick(ScreenPoint target)
         {
             if (++calls != 2)
-                return;
+                return true;
             Entered.TrySetResult();
             Release.Task.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+            return true;
         }
     }
 
