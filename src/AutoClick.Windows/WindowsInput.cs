@@ -18,7 +18,8 @@ internal interface IMouseNative
     bool AreButtonsSwapped();
     bool IsButtonDown(PhysicalMouseButton button);
     bool IsOwnWindow(ScreenPoint point);
-    uint SendClick(PhysicalMouseButton button);
+    bool CanReach(ScreenPoint target);
+    uint SendClick(ScreenPoint target, PhysicalMouseButton button);
     bool ReleaseButton(PhysicalMouseButton button);
 }
 
@@ -39,43 +40,38 @@ internal sealed class WindowsInput(IMouseNative native) : ICursorProvider, IClic
         var layout = GetLayout();
         var point = native.GetCursor();
         ValidatePoint(point, layout);
+        if (native.IsOwnWindow(point))
+            throw new InvalidOperationException("Choose a target outside AutoClicker.");
         capturedPrimary = PrimaryButton();
         capturedLayout = layout;
         capturedTarget = point;
         return point;
     }
 
-    public void Click(ScreenPoint target)
+    public bool TryClick(ScreenPoint target)
     {
         if (capturedLayout is null || target != capturedTarget)
             throw new InvalidOperationException("No matching locked target. Capture again.");
         CheckLayout(target);
-        if (native.IsButtonDown(capturedPrimary))
-            throw new InvalidOperationException("Primary mouse button is held. Release it and start again.");
+        if (native.IsOwnWindow(target) || !native.CanReach(target) || native.IsButtonDown(capturedPrimary))
+            return false;
 
         var original = native.GetCursor();
-        var moved = original != target;
+        var sent = native.SendClick(target, capturedPrimary);
         try
         {
-            if (moved && !native.SetCursor(target))
-                throw new InvalidOperationException("Could not move to the locked target.");
-            CheckLayout(target);
-            if (native.GetCursor() != target || native.IsButtonDown(capturedPrimary))
-                throw new InvalidOperationException("Pointer moved or mouse button is held. Start again.");
-            var sent = native.SendClick(capturedPrimary);
-            if (sent != 2)
-            {
-                // If only the down event was accepted, try once to release it.
-                var released = sent != 1 || native.ReleaseButton(capturedPrimary);
-                throw new InvalidOperationException(released
-                    ? "Windows rejected or partially accepted the click. Stopped."
-                    : "Windows rejected the release event. Release the mouse button manually. Stopped.");
-            }
+            if (sent == 3)
+                return true;
+            // Only a move followed by a down leaves a button to release.
+            var released = sent != 2 || native.ReleaseButton(capturedPrimary);
+            throw new InvalidOperationException(released
+                ? "Windows rejected or partially accepted the click. Stopped."
+                : "Windows rejected the release event. Release the mouse button manually. Stopped.");
         }
         finally
         {
             // Best effort only: never deliberately overwrite a detected user move.
-            if (moved)
+            if (sent != 0 && original != target)
             {
                 try
                 {
@@ -107,11 +103,9 @@ internal sealed class WindowsInput(IMouseNative native) : ICursorProvider, IClic
             throw new InvalidOperationException("Primary mouse button setting changed. Start again.");
     }
 
-    private void ValidatePoint(ScreenPoint point, MonitorArea[] layout)
+    private static void ValidatePoint(ScreenPoint point, MonitorArea[] layout)
     {
         if (!layout.Any(monitor => monitor.Contains(point)))
             throw new InvalidOperationException("Target is outside the available displays.");
-        if (native.IsOwnWindow(point))
-            throw new InvalidOperationException("Choose a target outside AutoClicker.");
     }
 }

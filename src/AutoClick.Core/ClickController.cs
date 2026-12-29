@@ -7,15 +7,15 @@ public interface ICursorProvider
     ScreenPoint Capture();
 }
 
-/// <summary>One synchronous click operation. Return only when dispatch is complete; throw on failure.</summary>
+/// <summary>False means temporarily blocked, with no input sent. Failures throw.</summary>
 public interface IClickSink
 {
-    void Click(ScreenPoint target);
+    bool TryClick(ScreenPoint target);
 }
 
 public enum ClickState { Stopped, Starting, Running, Stopping }
 
-public sealed record ClickSnapshot(ClickState State, ScreenPoint? Target, long ClickCount, string? Error);
+public sealed record ClickSnapshot(ClickState State, ScreenPoint? Target, long ClickCount, string? Error, bool WaitingForTarget);
 
 /// <summary>Serializes transitions and synchronous dispatch. Waiting never holds the gate.</summary>
 public sealed class ClickController(
@@ -26,6 +26,7 @@ public sealed class ClickController(
     private ClickState state = ClickState.Stopped;
     private ScreenPoint? target;
     private long count;
+    private bool waitingForTarget;
     private string? error;
     private bool disposed;
 
@@ -39,7 +40,7 @@ public sealed class ClickController(
 
     public ClickSnapshot Snapshot
     {
-        get { lock (gate) return new(state, target, count, error); }
+        get { lock (gate) return new(state, target, count, error, waitingForTarget); }
     }
 
     public bool Start(ClickSettings settings)
@@ -63,8 +64,7 @@ public sealed class ClickController(
                 var captured = cursor.Capture();
                 target = captured;
                 // The first dispatch is synchronous, before any wait or worker begins.
-                sink.Click(captured);
-                count++;
+                Dispatch(captured);
                 var next = new Session(settings, captured);
                 session = next;
                 state = ClickState.Running;
@@ -110,6 +110,13 @@ public sealed class ClickController(
         }
     }
 
+    private void Dispatch(ScreenPoint point)
+    {
+        waitingForTarget = !sink.TryClick(point);
+        if (!waitingForTarget)
+            count++;
+    }
+
     private async Task RunAsync(Session current)
     {
         var token = current.Cancellation.Token;
@@ -119,14 +126,14 @@ public sealed class ClickController(
             while (true)
             {
                 token.ThrowIfCancellationRequested();
-                var nextDelay = intervals.Next(current.Settings);
+                // Retry only the pending click. Start a fresh interval after it succeeds.
+                var nextDelay = waitingForTarget ? TimeSpan.FromMilliseconds(100) : intervals.Next(current.Settings);
                 await delay.WaitAsync(nextDelay, token).ConfigureAwait(false);
                 lock (gate)
                 {
                     if (token.IsCancellationRequested || state != ClickState.Running)
                         break;
-                    sink.Click(current.Target);
-                    count++;
+                    Dispatch(current.Target);
                 }
             }
         }
@@ -142,6 +149,7 @@ public sealed class ClickController(
                 if (failure is not null)
                     error = failure;
                 state = ClickState.Stopped;
+                waitingForTarget = false;
                 target = null;
                 session = null;
                 current.Cancellation.Dispose();

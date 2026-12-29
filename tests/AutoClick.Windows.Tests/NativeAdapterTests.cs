@@ -23,9 +23,9 @@ public sealed class NativeAdapterTests
         var input = new WindowsInput(native);
         Assert.Equal(Target, input.Capture());
         native.Position = Other;
-        input.Click(Target);
+        input.TryClick(Target);
         Assert.Equal(Target, Assert.Single(native.Clicks));
-        Assert.Equal(new[] { Target, Other }, native.Moves.ToArray());
+        Assert.Equal(new[] { Other }, native.Moves.ToArray());
         Assert.Equal(Other, native.Position);
     }
 
@@ -34,7 +34,7 @@ public sealed class NativeAdapterTests
     {
         var native = new FakeMouse { Position = Target };
         var input = new WindowsInput(native);
-        input.Click(input.Capture());
+        input.TryClick(input.Capture());
         Assert.Equal(Target, Assert.Single(native.Clicks));
         Assert.Empty(native.Moves);
     }
@@ -46,8 +46,8 @@ public sealed class NativeAdapterTests
         var input = new WindowsInput(native);
         input.Capture();
         native.Position = Other;
-        input.Click(Target);
-        Assert.Equal(Target, Assert.Single(native.Moves));
+        input.TryClick(Target);
+        Assert.Empty(native.Moves);
         Assert.Equal(new ScreenPoint(400, 400), native.Position);
     }
 
@@ -74,7 +74,7 @@ public sealed class NativeAdapterTests
         var input = new WindowsInput(native);
         input.Capture();
         native.Monitors = [new(1, -200, 0, 0, 400), new(2, 0, 0, 1600, 900)];
-        Assert.Throws<InvalidOperationException>(() => input.Click(Target));
+        Assert.Throws<InvalidOperationException>(() => input.TryClick(Target));
         Assert.Empty(native.Clicks);
     }
 
@@ -85,21 +85,61 @@ public sealed class NativeAdapterTests
         var input = new WindowsInput(native);
         input.Capture();
         input.Invalidate();
-        Assert.Throws<InvalidOperationException>(() => input.Click(Target));
-        input.Click(input.Capture());
+        Assert.Throws<InvalidOperationException>(() => input.TryClick(Target));
+        input.TryClick(input.Capture());
         Assert.Single(native.Clicks);
     }
 
     [Fact]
-    public void FailedMoveDoesNotClick()
+    public void ClippedTargetDefersClickUntilReachable()
     {
         var native = new FakeMouse { Position = Target };
         var input = new WindowsInput(native);
         input.Capture();
         native.Position = Other;
-        native.FailMove = true;
-        Assert.Throws<InvalidOperationException>(() => input.Click(Target));
+        native.Clipped = true;
+        Assert.False(input.TryClick(Target));
         Assert.Empty(native.Clicks);
+        native.Clipped = false;
+        Assert.True(input.TryClick(Target));
+        Assert.Equal(Target, Assert.Single(native.Clicks));
+    }
+
+    [Fact]
+    public void OwnWindowCoveringTargetOnlyDefersClick()
+    {
+        var native = new FakeMouse { Position = Target };
+        var input = new WindowsInput(native);
+        input.Capture();
+        native.OwnWindow = true;
+        Assert.False(input.TryClick(Target));
+        native.OwnWindow = false;
+        Assert.True(input.TryClick(Target));
+        Assert.Equal(Target, Assert.Single(native.Clicks));
+    }
+
+    [Theory]
+    [InlineData(-1920, -180)]
+    [InlineData(0, 0)]
+    [InlineData(-70, 40)]
+    [InlineData(2559, 1439)]
+    public void AbsoluteMoveAndClickAreOneOrderedBatch(int x, int y)
+    {
+        var bounds = new Rectangle(-1920, -180, 4480, 1620);
+        var inputs = NativeMouse.ClickInputs(new(x, y), PhysicalMouseButton.Right, bounds);
+        Assert.Equal(new uint[] { 0xc001, 0x08, 0x10 }, inputs.Select(i => i.Mouse.Flags));
+        Assert.Equal(x, bounds.Left + inputs[0].Mouse.Dx * bounds.Width / 65536);
+        Assert.Equal(y, bounds.Top + inputs[0].Mouse.Dy * bounds.Height / 65536);
+    }
+
+    [Fact]
+    public void MotionImmediatelyBeforeDispatchCannotRedirectClick()
+    {
+        var native = new FakeMouse { Position = Target, MoveBeforeClick = Other };
+        var input = new WindowsInput(native);
+        Assert.True(input.TryClick(input.Capture()));
+        Assert.Equal(Target, Assert.Single(native.Clicks));
+        Assert.Empty(native.Moves);
     }
 
     [Fact]
@@ -108,20 +148,24 @@ public sealed class NativeAdapterTests
         var native = new FakeMouse { Position = Target, Held = true };
         var input = new WindowsInput(native);
         input.Capture();
-        Assert.Throws<InvalidOperationException>(() => input.Click(Target));
+        Assert.False(input.TryClick(Target));
         Assert.Empty(native.Clicks);
+        native.Held = false;
+        Assert.True(input.TryClick(Target));
+        Assert.Equal(Target, Assert.Single(native.Clicks));
     }
 
     [Theory]
     [InlineData(0u, 0)]
-    [InlineData(1u, 1)]
+    [InlineData(1u, 0)]
+    [InlineData(2u, 1)]
     public void PartialOrRejectedInputStopsAndReleasesIfNeeded(uint returned, int releases)
     {
         var native = new FakeMouse { Position = Target, SendResult = returned };
         var input = new WindowsInput(native);
         input.Capture();
         native.Position = Other;
-        Assert.Throws<InvalidOperationException>(() => input.Click(Target));
+        Assert.Throws<InvalidOperationException>(() => input.TryClick(Target));
         Assert.Equal(releases, native.Releases);
         Assert.Equal(Other, native.Position);
     }
@@ -133,9 +177,9 @@ public sealed class NativeAdapterTests
     {
         var native = new FakeMouse { Position = Target, Swapped = swapped };
         var input = new WindowsInput(native);
-        input.Click(input.Capture());
+        input.TryClick(input.Capture());
         native.Position = Other;
-        input.Click(Target);
+        input.TryClick(Target);
         var expected = swapped ? PhysicalMouseButton.Right : PhysicalMouseButton.Left;
         Assert.Equal(new[] { expected, expected }, native.ClickButtons.ToArray());
         Assert.All(native.CheckedButtons, button => Assert.Equal(expected, button));
@@ -146,10 +190,10 @@ public sealed class NativeAdapterTests
     [Fact]
     public void SwappedPrimaryPartialInputReleasesSamePhysicalButton()
     {
-        var native = new FakeMouse { Position = Target, Swapped = true, SendResult = 1 };
+        var native = new FakeMouse { Position = Target, Swapped = true, SendResult = 2 };
         var input = new WindowsInput(native);
         input.Capture();
-        Assert.Throws<InvalidOperationException>(() => input.Click(Target));
+        Assert.Throws<InvalidOperationException>(() => input.TryClick(Target));
         Assert.Equal(PhysicalMouseButton.Right, Assert.Single(native.ClickButtons));
         Assert.Equal(PhysicalMouseButton.Right, Assert.Single(native.ReleasedButtons));
     }
@@ -160,7 +204,7 @@ public sealed class NativeAdapterTests
         var native = new FakeMouse { Position = Target, Swapped = true, Held = true };
         var input = new WindowsInput(native);
         input.Capture();
-        Assert.Throws<InvalidOperationException>(() => input.Click(Target));
+        Assert.False(input.TryClick(Target));
         Assert.Equal(PhysicalMouseButton.Right, Assert.Single(native.CheckedButtons));
         Assert.Empty(native.ClickButtons);
     }
@@ -172,9 +216,9 @@ public sealed class NativeAdapterTests
         var input = new WindowsInput(native);
         input.Capture();
         native.Swapped = true;
-        Assert.Throws<InvalidOperationException>(() => input.Click(Target));
+        Assert.Throws<InvalidOperationException>(() => input.TryClick(Target));
         Assert.Empty(native.Clicks);
-        input.Click(input.Capture());
+        input.TryClick(input.Capture());
         Assert.Equal(PhysicalMouseButton.Right, Assert.Single(native.ClickButtons));
     }
 
@@ -226,19 +270,19 @@ public sealed class NativeAdapterTests
         public MonitorArea[] Monitors { get; set; } = [new(1, -200, 0, 0, 400), new(2, 0, 0, 1920, 1080)];
         public List<ScreenPoint> Moves { get; } = [];
         public List<ScreenPoint> Clicks { get; } = [];
-        public bool FailMove { get; set; }
-        public bool Held { get; init; }
+        public bool Clipped { get; set; }
+        public ScreenPoint? MoveBeforeClick { get; init; }
+        public bool Held { get; set; }
         public bool Swapped { get; set; }
         public List<PhysicalMouseButton> ClickButtons { get; } = [];
         public List<PhysicalMouseButton> CheckedButtons { get; } = [];
         public List<PhysicalMouseButton> ReleasedButtons { get; } = [];
-        public bool OwnWindow { get; init; }
-        public uint SendResult { get; init; } = 2;
+        public bool OwnWindow { get; set; }
+        public uint SendResult { get; init; } = 3;
         public int Releases { get; private set; }
         public ScreenPoint GetCursor() => Position;
         public bool SetCursor(ScreenPoint point)
         {
-            if (FailMove) return false;
             Moves.Add(point);
             Position = point;
             return true;
@@ -247,9 +291,12 @@ public sealed class NativeAdapterTests
         public bool AreButtonsSwapped() => Swapped;
         public bool IsButtonDown(PhysicalMouseButton button) { CheckedButtons.Add(button); return Held; }
         public bool IsOwnWindow(ScreenPoint point) => OwnWindow;
-        public uint SendClick(PhysicalMouseButton button)
+        public bool CanReach(ScreenPoint target) => !Clipped;
+        public uint SendClick(ScreenPoint target, PhysicalMouseButton button)
         {
-            Clicks.Add(Position);
+            if (MoveBeforeClick is { } before) Position = before;
+            if (SendResult >= 1) Position = target;
+            if (SendResult == 3) Clicks.Add(Position);
             ClickButtons.Add(button);
             if (MoveDuringClick is { } point) Position = point;
             return SendResult;
